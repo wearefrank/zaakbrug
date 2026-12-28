@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Public FrankDoc XSD, should be used within an IDE to validate a configuration. -->
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="10.3.0">
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="10.4.0">
   <xs:element name="Configuration">
     <xs:annotation>
       <xs:documentation>Container of Adapters that belong together.
@@ -256,7 +256,7 @@ is started. Default: &lt;code&gt;true&lt;/code&gt;</xs:documentation>
     </xs:attribute>
     <xs:attribute name="msgLogHidden" type="frankBoolean">
       <xs:annotation>
-        <xs:documentation>If set to &lt;code&gt;true&lt;/code&gt;, the length of the message is shown in the msg log instead of the content of the message Default: &lt;code&gt;false&lt;/code&gt;</xs:documentation>
+        <xs:documentation>If set to &lt;code&gt;true&lt;/code&gt;, the length of the message is shown in the msg log instead of the content of the message Default: &lt;code&gt;true&lt;/code&gt;</xs:documentation>
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="targetDesignDocument" type="xs:string">
@@ -599,21 +599,6 @@ NB: When using a PKCS12 certificate, the password for the P12 is the same as the
         <xs:union memberTypes="KeystoreTypeAttributeValuesType variableRef" />
       </xs:simpleType>
     </xs:attribute>
-    <xs:attribute name="truststoreAlias" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>Alias to obtain specific certificate in truststore</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="truststoreAliasAuthAlias" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>Authentication alias to authenticate access to certificate indicated by &lt;code&gt;truststoreAlias&lt;/code&gt;</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="truststoreAliasPassword" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>Default password to authenticate access to certificate indicated by &lt;code&gt;truststoreAlias&lt;/code&gt;</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
     <xs:attribute name="trustManagerAlgorithm" type="xs:string">
       <xs:annotation>
         <xs:documentation>Trust manager algorithm. Can be left empty to use the servers default algorithm</xs:documentation>
@@ -673,29 +658,16 @@ initialized with one Exit having name READY and state SUCCESS</xs:documentation>
   </xs:complexType>
   <xs:complexType name="LockerType">
     <xs:annotation>
-      <xs:documentation>Locker of scheduler jobs and pipes.
+      <xs:documentation>Locker element for jobs, the Pipeline and Pipes.
 &lt;p&gt;
-Tries to set a lock (by inserting a record in the database table IbisLock) and only if this is done
+Tries to set a lock (by inserting a record in the database table IBISLOCK) and only if this is done
 successfully the job is executed.
 &lt;p&gt;
-For an Oracle database the following objects are used:
- &lt;pre&gt;&lt;code&gt;CREATE TABLE &amp;amp;lt;schema_owner&amp;amp;gt;.IBISLOCK
-(
-OBJECTID VARCHAR2(100 CHAR),
-TYPE CHAR(1 CHAR),
-HOST VARCHAR2(100 CHAR),
-CREATIONDATE TIMESTAMP(6),
-EXPIRYDATE TIMESTAMP(6)
-CONSTRAINT PK_IBISLOCK PRIMARY KEY (OBJECTID)
-);
-
-CREATE INDEX &amp;amp;lt;schema_owner&amp;amp;gt;.IX_IBISLOCK ON &amp;amp;lt;schema_owner&amp;amp;gt;.IBISLOCK
-(EXPIRYDATE);
-
-GRANT DELETE, INSERT, SELECT, UPDATE ON &amp;amp;lt;schema_owner&amp;amp;gt;.IBISLOCK TO &amp;amp;lt;rolename&amp;amp;gt;;
-GRANT SELECT ON SYS.DBA_PENDING_TRANSACTIONS TO &amp;amp;lt;rolename&amp;amp;gt;;
-
-COMMIT;&lt;/code&gt;&lt;/pre&gt;</xs:documentation>
+This ensures that only one instance of a job is executed at the same time, even if the job is present on multiple nodes in a cluster.
+A lock requires an &lt;pre&gt;objectId&lt;/pre&gt;, which is used to identify the lock.
+There are two types of locks: temporary and permanent. A temporary lock is automatically released after the job has completed,
+a permanent lock is not released. If a dateFormatSuffix is specified, it is added to the objectId.
+This allows for permanent locks to be executed once per day, week, month or year.&lt;br&gt;&lt;br&gt;&lt;b&gt;INFO&lt;/b&gt;&lt;p&gt;The IBISLOCK table should always exist. If it does not exist, and &lt;pre&gt;isIgnoreTableNotExist&lt;/pre&gt; has been set, the process will continue as if the lock was obtained.&lt;/p&gt;&lt;br&gt;&lt;b&gt;INFO&lt;/b&gt;&lt;p&gt;The IBISLOCK table is automatically cleaned up by purging expired locks. The cleanup process is executed by the CleanupDatabaseJob.&lt;/p&gt;</xs:documentation>
     </xs:annotation>
     <xs:sequence>
       <xs:element name="ConfigWarning" minOccurs="0" maxOccurs="unbounded" type="WarningType" />
@@ -752,11 +724,6 @@ COMMIT;&lt;/code&gt;&lt;/pre&gt;</xs:documentation>
         <xs:documentation>If &gt; 0: The time in s to wait before the INSERT statement to obtain the lock is canceled. N.B. On Oracle hitting this lockWaitTimeout may cause the error: (SQLRecoverableException) SQLState [08003], errorCode [17008] connection closed Default: 0</xs:documentation>
       </xs:annotation>
     </xs:attribute>
-    <xs:attribute name="ignoreTableNotExist" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>If set &lt;code&gt;true&lt;/code&gt; and the IBISLOCK table does not exist in the database, the process continues as if the lock was obtained</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
     <xs:attribute name="transactionAttribute">
       <xs:annotation>
         <xs:documentation>The &lt;code&gt;transactionAttribute&lt;/code&gt; declares transactional behavior of execution. It applies both to database transactions and XA transactions.
@@ -809,12 +776,13 @@ Possible values for transactionAttribute:
         <xs:documentation>Password for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
       </xs:annotation>
     </xs:attribute>
-    <xs:attribute name="transacted" type="frankBoolean">
+    <xs:attribute ref="sqlDialect" />
+    <xs:attribute name="blobsCompressed" type="frankBoolean">
       <xs:annotation>
-        <xs:documentation>controls the use of transactions</xs:documentation>
+        <xs:documentation>Controls whether BLOB is considered stored compressed in the database Default: true</xs:documentation>
       </xs:annotation>
     </xs:attribute>
-    <xs:attribute ref="connectionsArePooled" />
+    <xs:attribute ref="blobSmartGet" />
     <xs:attribute name="className" type="xs:string" fixed="org.frankframework.util.Locker" use="prohibited" />
     <xs:attribute ref="active" />
     <xs:attribute name="elementRole" type="xs:string" fixed="locker" use="prohibited" />
@@ -941,7 +909,7 @@ If no exits are specified, a default one is created with name="READY" and state=
 &lt;br/&gt;&lt;br/&gt;
 &lt;b&gt;example:&lt;/b&gt;
 &lt;pre&gt;&lt;code&gt;&amp;lt;Exits&amp;gt;
-   &amp;lt;Exit name=&amp;quot;&amp;lt;code&amp;gt;READY&amp;lt;/code&amp;gt;&amp;quot; state=&amp;quot;&amp;lt;code&amp;gt;SUCCESS&amp;lt;/code&amp;gt;&amp;quot; /&amp;gt;
+   &amp;lt;Exit name=&amp;quot;Ready&amp;quot; state=&amp;quot;SUCCESS&amp;quot; /&amp;gt;
    &amp;lt;Exit name=&amp;quot;Created&amp;quot; state=&amp;quot;ERROR&amp;quot; code=&amp;quot;201&amp;quot; empty=&amp;quot;true&amp;quot; /&amp;gt;
    &amp;lt;Exit name=&amp;quot;NotModified&amp;quot; state=&amp;quot;ERROR&amp;quot; code=&amp;quot;304&amp;quot; empty=&amp;quot;true&amp;quot; /&amp;gt;
    &amp;lt;Exit name=&amp;quot;BadRequest&amp;quot; state=&amp;quot;ERROR&amp;quot; code=&amp;quot;400&amp;quot; empty=&amp;quot;true&amp;quot; /&amp;gt;
@@ -1380,8 +1348,21 @@ Generic parameter definition.
 &lt;p&gt;
 A parameter resembles an attribute. However, while attributes get their value at configuration-time,
 parameters get their value at the time of processing the message. Value can be retrieved from the message itself,
-a fixed value, or from the pipelineSession. If this does not result in a value (or if neither of these is specified), a default value
-can be specified. If an XPathExpression, XSLT stylesheet or JSONPathExpression is specified, it will be applied to the message, the value retrieved
+a fixed value, or from the pipelineSession.
+&lt;/p&gt;
+The value can also be retrieved from the MessageContext of the original Message, or from a Message that was stored in the PipeLineSession (such as the &lt;code&gt;originalMessage&lt;/code&gt;).
+&lt;p&gt;
+If this does not result in a value (or if neither of these is specified), a default value can be specified.
+&lt;/p&gt;
+&lt;p&gt;
+ As of version 10.4 of the Frank!Framework, if the PipeLineSession or Message context contain values that share a common prefix ending with a '&lt;code&gt;.&lt;/code&gt;', such as the session keys &lt;code&gt;HttpHeaders.Accept-Encoding&lt;/code&gt;,
+ &lt;code&gt;HttpHeaders.Content-Length&lt;/code&gt;, &lt;code&gt;HttpHeaders.Content-Type&lt;/code&gt; etc, you can treat them like a single value with the key &lt;code&gt;HttpHeaders&lt;/code&gt; that returns a &lt;code&gt;Map&lt;/code&gt;
+ with the keys &lt;code&gt;Accept-Encoding&lt;/code&gt;, &lt;code&gt;Content-Length&lt;/code&gt;, &lt;code&gt;Content-Type&lt;/code&gt; etc.
+ &lt;br/&gt;
+ If the parameter is of type ParameterType#JSON, then the map will be returned as a JSON object. Otherwise, the map will be returned as XML.
+&lt;/p&gt;
+&lt;p&gt;
+If an XPathExpression, XSLT stylesheet or JSONPathExpression is specified, it will be applied to the message, the value retrieved
 from the pipelineSession or the fixed value specified. If the transformation produces no output, the default value
 of the parameter is taken if provided.
 &lt;/p&gt;
@@ -2305,14 +2286,16 @@ Requires a resource to be configured. Example &lt;pre&gt;resources.yml&lt;/pre&g
     password: &amp;quot;&amp;quot;
     authalias: &amp;quot;${property.name.here}&amp;quot;
     properties:
-      automaticReconnect: &amp;quot;true&amp;quot;
+      automaticReconnect: &amp;quot;false&amp;quot;
       cleanSession: &amp;quot;false&amp;quot;&lt;/code&gt;&lt;/pre&gt;
 &lt;br&gt;
 The clientId is automatically determined from &lt;code&gt;transactionmanager.uid&lt;/code&gt;, but can optionally be overwritten. Be aware that the clientId must be unique
 for each instance of the framework.
 &lt;br&gt;&lt;br&gt;
 Inbound and outbound messages are persisted while they are in flight to prevent data loss. The default is an in memory store, but the &lt;pre&gt;persistenceDirectory&lt;/pre&gt;
-flag can be used to set the disk storage location.</xs:documentation>
+flag can be used to set the disk storage location.
+
+&lt;code&gt;AutomaticReconnect&lt;/code&gt; works differently on listeners as the Frank!Framework handles this. Its therefor always false regardless of what is configured on the driver. See onError for more information.</xs:documentation>
         </xs:annotation>
         <xs:complexType>
           <xs:complexContent>
@@ -2412,19 +2395,6 @@ This class sends messages with JMS.</xs:documentation>
           </xs:complexContent>
         </xs:complexType>
       </xs:element>
-      <xs:element name="PushingListenerAdapterListener">
-        <xs:annotation>
-          <xs:documentation>Baseclass of a IPushingListener that enables a Receiver
-to receive messages from Servlets.</xs:documentation>
-        </xs:annotation>
-        <xs:complexType>
-          <xs:complexContent>
-            <xs:extension base="PushingListenerAdapterType">
-              <xs:attribute name="elementRole" type="xs:string" fixed="listener" use="prohibited" />
-            </xs:extension>
-          </xs:complexContent>
-        </xs:complexType>
-      </xs:element>
       <xs:element name="Samba2Listener">
         <xs:annotation>
           <xs:documentation>File listener for an SMB2 or SMB3 share.
@@ -2482,6 +2452,79 @@ to avoid potential duplicate filename errors. Prior to release 9.0, it is recomm
         <xs:complexType>
           <xs:complexContent>
             <xs:extension base="SftpFileSystemListenerType">
+              <xs:attribute name="elementRole" type="xs:string" fixed="listener" use="prohibited" />
+            </xs:extension>
+          </xs:complexContent>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="StatelessJdbcListener">
+        <xs:annotation>
+          <xs:documentation>A JDBC Listener that does not maintain any processing-state in the table to which it listens. The listener will pick up the message-field,
+key field, message-id field, correlation-id and additional fields from the first record returned by the select-query.
+
+&lt;p&gt;
+This listener does not maintain any processing-state in the table, like the JdbcTableListener or MessageStoreListener do. To prevent messages
+from being picked up by multiple instances of the same listener, queries will always use &lt;code&gt;SELECT .... FOR UPDATE&lt;/code&gt; to make sure the rows are locked.
+&lt;/p&gt;
+&lt;p&gt;
+In transactional org.frankframework.receivers.Receivers this will keep the row locked for the entire duration of the pipeline, potentially stalling
+other processes. Because there is no state-change management, everything will happen in a single transaction.
+&lt;/p&gt;
+&lt;p&gt;
+    If your receiver is configured to be non-transactional, then &lt;code&gt;SELECT .... FOR UPDATE&lt;/code&gt; has little effect, and you should configure the org.frankframework.receivers.Receiver
+    with only a single polling-thread to avoid the same message being processed multiple time.
+    &lt;br/&gt;
+    &lt;em&gt;Example&lt;/em&gt;
+    &lt;br/&gt;
+    &lt;pre&gt;&lt;code&gt;&amp;lt;Adapter name=&amp;quot;JdbcStatelessListener&amp;quot;&amp;gt;
+		&amp;lt;!-- Run without transaction, otherwise we cannot update the row in new TX if there's an error and we need to remove it from messages-to-be-processed --&amp;gt;
+		&amp;lt;Receiver name=&amp;quot;JdbcStatelessListener-Receiver&amp;quot; transactionAttribute=&amp;quot;NotSupported&amp;quot; numThreads=&amp;quot;5&amp;quot; numThreadsPolling=&amp;quot;1&amp;quot;&amp;gt;
+			&amp;lt;StatelessJdbcListener
+				selectQuery=&amp;quot;SELECT ...&amp;quot;
+				afterSelectQuery=&amp;quot;UPDATE ... WHERE TKEY=?&amp;quot;
+				afterProcessQuery=&amp;quot;UPDATE ... WHERE TKEY=?&amp;quot;
+			    ... Other properties
+			/&amp;gt;
+		&amp;lt;/Receiver&amp;gt;
+
+		&amp;lt;!-- Pipeline runs in TX so DB actions done in the pipeline-TX should be rolled back on error --&amp;gt;
+		&amp;lt;Pipeline transactionAttribute=&amp;quot;Required&amp;quot;&amp;gt;
+		 ...
+		&amp;lt;/Pipeline&amp;gt;
+	&amp;lt;/Adapter&amp;gt;&lt;/code&gt;&lt;/pre&gt;
+&lt;/p&gt;
+&lt;p&gt;
+    To prevent the same message being picked up again after the pipeline completes, you should either remove it, or update it so that it no longer matches the &lt;code&gt;SELECT&lt;/code&gt;
+    conditions of the query. You can either:
+    &lt;ul&gt;
+        &lt;li&gt;Use a FixedQuerySender in your pipeline to delete the row&lt;/li&gt;
+        &lt;li&gt;Use a #setAfterProcessQuery(String) which is automatically executed when the pipeline finishes&lt;/li&gt;
+        &lt;li&gt;Use a #setAfterSelectQuery(String) which can delete or update the row immediately after it has been selected and read&lt;/li&gt;
+    &lt;/ul&gt;
+&lt;/p&gt;
+&lt;p&gt;
+    The #setSelectQuery(String) and #setPeekQuery(String) will be automatically modified to be &lt;code&gt;SELECT ... FOR UPDATE&lt;/code&gt; or &lt;code&gt;SELECT ... FOR SHARE SKIP LOCKED&lt;/code&gt;
+    queries. With some databases this means you cannot grouping queries or queries using &lt;code&gt;COUNT(...)&lt;/code&gt;, &lt;code&gt;SUM(...)&lt;/code&gt; or similar statements.
+&lt;/p&gt;
+&lt;p&gt;
+    This listener does not do any validation of the queries in configuration, or when opened. Any errors in your queries can result in a heavy load on the
+    system as queries are retried in quick succession, so be careful with the configuration.
+    &lt;br/&gt;
+    All the fields which you want to use and have configured as either key, message, message-id, correlation-id or additionalFields need to be added to
+    the &lt;code&gt;SELECT&lt;/code&gt; clause of your query with the exact same name.
+    &lt;br/&gt;
+    If a field is missing or incorrectly spelled, it will either be silently dropped or may default to another value.
+&lt;/p&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;INFO&lt;/b&gt;&lt;p&gt;If the pipeline fails and was executed transactionally, the transaction will be rolled back and so any SQL statements that have deleted or updated the row will also be rolled back.
+This means the message will be tried again, and you are responsible for handling errors from messages that cannot be processed.
+If you want to update the message even if the transaction will be rolled back, the database row should be updated in a new transaction. However,
+the original transaction of the org.frankframework.receivers.Receiver will block that.
+What you can do to work around this problem is to execute the receiver with &lt;code&gt;transactionAttribute=&amp;quot;NotSupported&amp;quot;&lt;/code&gt;, and then add
+&lt;code&gt;transactionAttribute=&amp;quot;Required&amp;quot;&lt;/code&gt; on the org.frankframework.core.PipeLine. The record is then not locked for updates during
+the pipeline execution, but you can update it in a (new) transaction with a FixedQuerySender.&lt;/p&gt;</xs:documentation>
+        </xs:annotation>
+        <xs:complexType>
+          <xs:complexContent>
+            <xs:extension base="StatelessJdbcListenerType">
               <xs:attribute name="elementRole" type="xs:string" fixed="listener" use="prohibited" />
             </xs:extension>
           </xs:complexContent>
@@ -2862,6 +2905,44 @@ used when the allowed parameter list has not been set, or set empty.&lt;/strong&
         <xs:documentation>Claim name which specifies the principal name (maps to &lt;code&gt;GetPrincipalPipe&lt;/code&gt;)</xs:documentation>
       </xs:annotation>
     </xs:attribute>
+    <xs:attribute name="hmacHeader" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Header that carries the HMAC signature of the request body, for example &lt;code&gt;X-Hub-Signature-256&lt;/code&gt;.
+Mandatory when &lt;code&gt;authenticationMethod&lt;/code&gt; is &lt;code&gt;HMAC&lt;/code&gt;.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="hmacAlgorithm">
+      <xs:annotation>
+        <xs:documentation>MAC algorithm the calling party signs with. Default: HmacSHA256</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:union memberTypes="HmacAlgorithmAttributeValuesType variableRef" />
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="hmacEncoding">
+      <xs:annotation>
+        <xs:documentation>Text encoding of the signature in the header. Default: HEX</xs:documentation>
+      </xs:annotation>
+      <xs:simpleType>
+        <xs:union memberTypes="SignatureEncodingAttributeValuesType variableRef" />
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="hmacSignaturePrefix" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Literal prefix the calling party puts before the signature, for example &lt;code&gt;sha256=&lt;/code&gt;.
+The prefix is required to be present and is removed before the signature is decoded.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="hmacSecret" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Shared secret to verify the signature with. Prefer &lt;code&gt;hmacAuthAlias&lt;/code&gt; over putting the secret in the configuration.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="hmacAuthAlias" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Alias used to obtain the shared secret to verify the signature with, from the password field.</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
     <xs:attribute name="responseType">
       <xs:annotation>
         <xs:documentation>Optional configuration setting to have more control over how to send the response.
@@ -2894,11 +2975,6 @@ this name.</xs:documentation>
     <xs:attributeGroup ref="ApiListenerDeclaredAttributeGroup" />
     <xs:attributeGroup ref="PushingListenerAdapterDeclaredAttributeGroup" />
   </xs:attributeGroup>
-  <xs:complexType name="PushingListenerAdapterType">
-    <xs:group ref="PushingListenerAdapterDeclaredChildGroup" />
-    <xs:attributeGroup ref="PushingListenerAdapterDeclaredAttributeGroup" />
-    <xs:attribute name="className" type="xs:string" fixed="org.frankframework.http.PushingListenerAdapter" use="prohibited" />
-  </xs:complexType>
   <xs:group name="PushingListenerAdapterDeclaredChildGroup">
     <xs:sequence>
       <xs:element name="ConfigWarning" minOccurs="0" maxOccurs="unbounded" type="WarningType" />
@@ -3136,12 +3212,7 @@ This setting is only supported for filesystem listeners that implement IWritable
     <xs:attribute ref="subscriberType" />
     <xs:attribute ref="queueConnectionFactoryName" />
     <xs:attribute ref="topicConnectionFactoryName" />
-    <xs:attribute name="transacted" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>Controls whether messages are send under transaction control.
-If set &lt;code&gt;true&lt;/code&gt;, messages are committed or rolled back under control of an XA-transaction. Default: false</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
+    <xs:attribute ref="transacted" />
     <xs:attribute ref="correlationIdToHex" />
     <xs:attribute ref="correlationIdToHexPrefix" />
     <xs:attribute ref="messageTimeToLive" />
@@ -3226,12 +3297,7 @@ When set to &lt;code&gt;true&lt;/code&gt;, the messageID is used as Correlation-
     <xs:attribute ref="subscriberType" />
     <xs:attribute ref="queueConnectionFactoryName" />
     <xs:attribute ref="topicConnectionFactoryName" />
-    <xs:attribute name="transacted" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>Controls whether messages are send under transaction control.
-If set &lt;code&gt;true&lt;/code&gt;, messages are committed or rolled back under control of an XA-transaction. Default: false</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
+    <xs:attribute ref="transacted" />
     <xs:attribute ref="correlationIdToHex" />
     <xs:attribute ref="correlationIdToHexPrefix" />
     <xs:attribute ref="messageTimeToLive" />
@@ -3316,12 +3382,7 @@ while messages are being processed the check on last successful poll will be ski
     <xs:attribute ref="subscriberType" />
     <xs:attribute ref="queueConnectionFactoryName" />
     <xs:attribute ref="topicConnectionFactoryName" />
-    <xs:attribute name="transacted" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>Controls whether messages are send under transaction control.
-If set &lt;code&gt;true&lt;/code&gt;, messages are committed or rolled back under control of an XA-transaction. Default: false</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
+    <xs:attribute ref="transacted" />
     <xs:attribute ref="correlationIdToHex" />
     <xs:attribute ref="correlationIdToHexPrefix" />
     <xs:attribute ref="messageTimeToLive" />
@@ -3886,61 +3947,9 @@ The default is currently &lt;code&gt;RETHROW&lt;/code&gt; for backwards compatib
     <xs:attributeGroup ref="JdbcListenerCumulativeAttributeGroup" />
     <xs:attribute name="className" type="xs:string" fixed="org.frankframework.jdbc.JdbcListener" use="prohibited" />
   </xs:complexType>
-  <xs:attributeGroup name="JdbcListenerDeclaredAttributeGroup">
-    <xs:attribute ref="peekUntransacted" />
-    <xs:attribute ref="peekQuery" />
-    <xs:attribute name="keyField" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>Primary key field of the table, used to identify and differentiate messages.
-&lt;b&gt;NB: there should be an index on this field!&lt;/b&gt;</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="messageField" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>Field containing the message data Default: &lt;i&gt;same as keyField&lt;/i&gt;</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="messageFieldType">
-      <xs:annotation>
-        <xs:documentation>Type of the field containing the message data Default: &lt;i&gt;String&lt;/i&gt;</xs:documentation>
-      </xs:annotation>
-      <xs:simpleType>
-        <xs:union memberTypes="MessageFieldTypeAttributeValuesType variableRef" />
-      </xs:simpleType>
-    </xs:attribute>
-    <xs:attribute name="messageIdField" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>Field containing the &lt;code&gt;messageId&lt;/code&gt;.
-&lt;b&gt;NB: If this column is not set the default (primary key) keyField will be used as messageId!&lt;/b&gt; Default: &lt;i&gt;same as keyField&lt;/i&gt;</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="correlationIdField" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>Field containing the &lt;code&gt;correlationId&lt;/code&gt;.
-&lt;b&gt;NB: If this column is not set, the &lt;code&gt;messageId&lt;/code&gt; and &lt;code&gt;correlationId&lt;/code&gt; will be the same!&lt;/b&gt; Default: &lt;i&gt;same as messageIdField&lt;/i&gt;</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="sqlDialect" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>If set, the SQL dialect in which the queries are written and should be translated from to the actual SQL dialect</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="blobsCompressed" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>Controls whether BLOB is considered stored compressed in the database Default: true</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="blobSmartGet" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>Controls automatically whether blobdata is stored compressed and/or serialized in the database. N.B. When set true, then the BLOB will be converted into a string Default: false</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute ref="additionalFields" />
-    <xs:attribute ref="trace" />
-  </xs:attributeGroup>
+  <xs:attributeGroup name="JdbcListenerDeclaredAttributeGroup" />
   <xs:attributeGroup name="JdbcListenerCumulativeAttributeGroup">
-    <xs:attributeGroup ref="JdbcListenerDeclaredAttributeGroup" />
-    <xs:attributeGroup ref="JdbcFacadeDeclaredAttributeGroup" />
+    <xs:attributeGroup ref="AbstractJdbcListenerCumulativeAttributeGroup" />
   </xs:attributeGroup>
   <xs:complexType name="JdbcFacadeType">
     <xs:group ref="JdbcFacadeDeclaredChildGroup" />
@@ -3974,14 +3983,50 @@ The default is currently &lt;code&gt;RETHROW&lt;/code&gt; for backwards compatib
         <xs:documentation>Password for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
       </xs:annotation>
     </xs:attribute>
-    <xs:attribute name="transacted" type="frankBoolean">
+    <xs:attribute ref="sqlDialect" />
+    <xs:attribute name="blobsCompressed" type="frankBoolean">
       <xs:annotation>
-        <xs:documentation>controls the use of transactions</xs:documentation>
+        <xs:documentation>Controls whether BLOB is considered stored compressed in the database Default: true</xs:documentation>
       </xs:annotation>
     </xs:attribute>
-    <xs:attribute ref="connectionsArePooled" />
+    <xs:attribute ref="blobSmartGet" />
     <xs:attribute ref="active" />
     <xs:anyAttribute namespace="##other" processContents="skip" />
+  </xs:attributeGroup>
+  <xs:attributeGroup name="AbstractJdbcListenerDeclaredAttributeGroup">
+    <xs:attribute ref="peekUntransacted" />
+    <xs:attribute ref="peekQuery" />
+    <xs:attribute name="keyField" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Primary key field of the table, used to identify and differentiate messages.
+&lt;b&gt;NB: there should be an index on this field!&lt;/b&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="messageField" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Field containing the message data Default: &lt;i&gt;same as keyField&lt;/i&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="messageIdField" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Field containing the &lt;code&gt;messageId&lt;/code&gt;.
+&lt;b&gt;NB: If this column is not, or set to a column which cannot be found in the query result, the default (primary key) keyField
+will be used as messageId!&lt;/b&gt; Default: &lt;i&gt;same as keyField&lt;/i&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="correlationIdField" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Field containing the &lt;code&gt;correlationId&lt;/code&gt;.
+&lt;b&gt;NB: If this column is not set, or set to a column which cannot be found in the query result, the &lt;code&gt;messageId&lt;/code&gt; and &lt;code&gt;correlationId&lt;/code&gt;
+will be the same!&lt;/b&gt; Default: &lt;i&gt;same as messageIdField&lt;/i&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute ref="additionalFields" />
+    <xs:attribute ref="trace" />
+  </xs:attributeGroup>
+  <xs:attributeGroup name="AbstractJdbcListenerCumulativeAttributeGroup">
+    <xs:attributeGroup ref="AbstractJdbcListenerDeclaredAttributeGroup" />
+    <xs:attributeGroup ref="JdbcFacadeDeclaredAttributeGroup" />
   </xs:attributeGroup>
   <xs:complexType name="JdbcTableListenerType">
     <xs:group ref="JdbcFacadeDeclaredChildGroup" />
@@ -4119,12 +4164,7 @@ for instance: &lt;code&gt;example.*&lt;/code&gt;.</xs:documentation>
     <xs:attribute ref="subscriberType" />
     <xs:attribute ref="queueConnectionFactoryName" />
     <xs:attribute ref="topicConnectionFactoryName" />
-    <xs:attribute name="transacted" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>Controls whether messages are send under transaction control.
-If set &lt;code&gt;true&lt;/code&gt;, messages are committed or rolled back under control of an XA-transaction. Default: false</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
+    <xs:attribute ref="transacted" />
     <xs:attribute ref="correlationIdToHex" />
     <xs:attribute ref="correlationIdToHexPrefix" />
     <xs:attribute ref="messageTimeToLive" />
@@ -4178,13 +4218,15 @@ If set &lt;code&gt;true&lt;/code&gt;, messages are committed or rolled back unde
     <xs:attribute name="messageIdField" type="xs:string">
       <xs:annotation>
         <xs:documentation>Field containing the &lt;code&gt;messageId&lt;/code&gt;.
-&lt;b&gt;NB: If this column is not set the default (primary key) keyField will be used as messageId!&lt;/b&gt; Default: MESSAGEID</xs:documentation>
+&lt;b&gt;NB: If this column is not, or set to a column which cannot be found in the query result, the default (primary key) keyField
+will be used as messageId!&lt;/b&gt; Default: MESSAGEID</xs:documentation>
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="correlationIdField" type="xs:string">
       <xs:annotation>
         <xs:documentation>Field containing the &lt;code&gt;correlationId&lt;/code&gt;.
-&lt;b&gt;NB: If this column is not set, the &lt;code&gt;messageId&lt;/code&gt; and &lt;code&gt;correlationId&lt;/code&gt; will be the same!&lt;/b&gt; Default: CORRELATIONID</xs:documentation>
+&lt;b&gt;NB: If this column is not set, or set to a column which cannot be found in the query result, the &lt;code&gt;messageId&lt;/code&gt; and &lt;code&gt;correlationId&lt;/code&gt;
+will be the same!&lt;/b&gt; Default: CORRELATIONID</xs:documentation>
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="blobSmartGet" type="frankBoolean">
@@ -4247,19 +4289,37 @@ If set &lt;code&gt;true&lt;/code&gt;, messages are committed or rolled back unde
     <xs:attribute ref="selectCondition" />
     <xs:attribute ref="peekUntransacted" />
     <xs:attribute ref="peekQuery" />
-    <xs:attribute name="sqlDialect" type="xs:string">
+    <xs:attribute ref="additionalFields" />
+    <xs:attribute ref="trace" />
+    <xs:attribute name="name" type="xs:string">
       <xs:annotation>
-        <xs:documentation>If set, the SQL dialect in which the queries are written and should be translated from to the actual SQL dialect</xs:documentation>
+        <xs:documentation>Name of the sender or the listener</xs:documentation>
       </xs:annotation>
     </xs:attribute>
+    <xs:attribute ref="datasourceName" />
+    <xs:attribute name="authAlias" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Authentication alias used to authenticate when connecting to database</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="username" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>User name for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="password" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Password for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute ref="sqlDialect" />
     <xs:attribute name="blobsCompressed" type="frankBoolean">
       <xs:annotation>
         <xs:documentation>Controls whether BLOB is considered stored compressed in the database Default: true</xs:documentation>
       </xs:annotation>
     </xs:attribute>
-    <xs:attribute ref="additionalFields" />
-    <xs:attribute ref="trace" />
-    <xs:attributeGroup ref="JdbcFacadeDeclaredAttributeGroup" />
+    <xs:attribute ref="active" />
+    <xs:anyAttribute namespace="##other" processContents="skip" />
   </xs:attributeGroup>
   <xs:complexType name="MqttListenerType">
     <xs:group ref="MqttFacadeDeclaredChildGroup" />
@@ -4554,6 +4614,55 @@ Stored in &lt;code&gt;java.security.krb5.realm&lt;/code&gt;</xs:documentation>
   <xs:attributeGroup name="SftpFileSystemListenerCumulativeAttributeGroup">
     <xs:attributeGroup ref="SftpFileSystemListenerDeclaredAttributeGroup" />
     <xs:attributeGroup ref="AbstractFileSystemListenerDeclaredAttributeGroup" />
+  </xs:attributeGroup>
+  <xs:complexType name="StatelessJdbcListenerType">
+    <xs:group ref="JdbcFacadeDeclaredChildGroup" />
+    <xs:attributeGroup ref="StatelessJdbcListenerCumulativeAttributeGroup" />
+    <xs:attribute name="className" type="xs:string" fixed="org.frankframework.jdbc.StatelessJdbcListener" use="prohibited" />
+  </xs:complexType>
+  <xs:attributeGroup name="StatelessJdbcListenerDeclaredAttributeGroup">
+    <xs:attribute name="afterSelectQuery" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>A SQL statement (&lt;code&gt;UPDATE&lt;/code&gt; or &lt;code&gt;DELETE&lt;/code&gt;) that can optionally be used to make sure the &lt;code&gt;SELECT&lt;/code&gt; query does not pick up the same row again. The
+&lt;code&gt;afterSelectQuery&lt;/code&gt; is executed immediately after the &lt;code&gt;SELECT&lt;/code&gt; query, before the pipeline is executed.
+&lt;br/&gt;
+The query can have up to 3 parameters, values of which are taken in order from the fields mapped to #setKeyField(String), #setMessageIdField(String)
+and #setCorrelationIdField(String) in the #setSelectQuery(String).
+&lt;p&gt;
+Deleting or updating the selected row immediately might reduce lock-contention on the table, however the row is not available anymore in the pipeline
+for other queries.
+&lt;/p&gt;
+&lt;p&gt;
+    If the org.frankframework.receivers.Receiver is transactional, and the pipeline fails, the transaction is rolled back so the
+    &lt;code&gt;afterSelectQuery&lt;/code&gt; is rolled back.
+&lt;/p&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="afterProcessQuery" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>A SQL statement (&lt;code&gt;UPDATE&lt;/code&gt; or &lt;code&gt;DELETE&lt;/code&gt;) that can optionally be used to make sure the &lt;code&gt;SELECT&lt;/code&gt; query does not pick up the same row again. The
+&lt;code&gt;afterProcessQuery&lt;/code&gt; is executed after the pipeline has finished.
+&lt;br/&gt;
+The query can have up to 3 parameters, values of which are taken in order from the fields mapped to #setKeyField(String), #setMessageIdField(String)
+and #setCorrelationIdField(String) in the #setSelectQuery(String).
+&lt;p&gt;
+Deleting or updating the selected row after processing in the pipeline is complete means the data of the row can be queried again in the pipeline, but
+also keeps the row locked for other queries outside the transaction.
+&lt;/p&gt;
+&lt;p&gt;
+    The &lt;code&gt;afterProcessQuery&lt;/code&gt; is executed only when the pipeline has finished successfully.
+&lt;/p&gt;
+&lt;p&gt;
+    If the org.frankframework.receivers.Receiver is transactional, and the transaction is rolled back, the
+    &lt;code&gt;afterProcessQuery&lt;/code&gt; is rolled back if it was executed.
+&lt;/p&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="selectQuery" type="xs:string" />
+  </xs:attributeGroup>
+  <xs:attributeGroup name="StatelessJdbcListenerCumulativeAttributeGroup">
+    <xs:attributeGroup ref="StatelessJdbcListenerDeclaredAttributeGroup" />
+    <xs:attributeGroup ref="AbstractJdbcListenerCumulativeAttributeGroup" />
   </xs:attributeGroup>
   <xs:complexType name="TibcoLogJmsListenerType">
     <xs:group ref="AbstractJmsListenerCumulativeChildGroup" />
@@ -4893,12 +5002,7 @@ all these keys and values will be added to the PipeLineSession on invocation.</x
     <xs:attribute ref="subscriberType" />
     <xs:attribute ref="queueConnectionFactoryName" />
     <xs:attribute ref="topicConnectionFactoryName" />
-    <xs:attribute name="transacted" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>Controls whether messages are send under transaction control.
-If set &lt;code&gt;true&lt;/code&gt;, messages are committed or rolled back under control of an XA-transaction. Default: false</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
+    <xs:attribute ref="transacted" />
     <xs:attribute ref="correlationIdToHex" />
     <xs:attribute ref="correlationIdToHexPrefix" />
     <xs:attribute ref="messageTimeToLive" />
@@ -5168,7 +5272,33 @@ set to &lt;code&gt;true&lt;/code&gt;.</xs:documentation>
   </xs:attributeGroup>
   <xs:attributeGroup name="JdbcTransactionalStorageCumulativeAttributeGroup">
     <xs:attributeGroup ref="JdbcTransactionalStorageDeclaredAttributeGroup" />
-    <xs:attributeGroup ref="JdbcTableMessageBrowserCumulativeAttributeGroup" />
+    <xs:attributeGroup ref="JdbcTableMessageBrowserDeclaredAttributeGroup" />
+    <xs:attributeGroup ref="AbstractJdbcMessageBrowserDeclaredAttributeGroup" />
+    <xs:attribute name="name" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Name of the sender or the listener</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute ref="datasourceName" />
+    <xs:attribute name="authAlias" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Authentication alias used to authenticate when connecting to database</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="username" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>User name for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="password" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Password for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute ref="sqlDialect" />
+    <xs:attribute ref="blobSmartGet" />
+    <xs:attribute ref="active" />
+    <xs:anyAttribute namespace="##other" processContents="skip" />
   </xs:attributeGroup>
   <xs:complexType name="JdbcTableMessageBrowserType">
     <xs:group ref="JdbcFacadeDeclaredChildGroup" />
@@ -8498,6 +8628,10 @@ You can configure a FrankSender in Larva property files to use the FrankSender t
     &lt;li&gt;When scope is left as default, the receiver and JavaListener are skipped and no transaction is started unless it is set on the adapter's &lt;code&gt;PipeLine&lt;/code&gt;&lt;/li&gt;
     &lt;li&gt;If you do need a transaction and the adapter has a JavaListener that has org.frankframework.receivers.JavaListener#setServiceName(String) defined, you can use the FrankSender with scope &lt;code&gt;JVM&lt;/code&gt;
     and set the &lt;code&gt;target&lt;/code&gt; attribute to the &lt;code&gt;serviceName&lt;/code&gt; attribute of the &lt;code&gt;JavaListener&lt;/code&gt;.&lt;/li&gt;
+    &lt;li&gt;If the adapter has a FrankListener, you can use the FrankSender with scope &lt;code&gt;LISTENER&lt;/code&gt;. Set the &lt;code&gt;target&lt;/code&gt; property to
+    the configuration name and the name of the &lt;code&gt;FrankListener&lt;/code&gt;, separated by a &lt;code&gt;/&lt;/code&gt; character. If the &lt;code&gt;FrankListener&lt;/code&gt; has no name,
+    its name is the name of the adapter. The message then passes through the receiver, so its transaction handling, error storage and message log are applied.
+    This also works when the configuration is stubbed with &lt;code&gt;stub4testtool.configuration=true&lt;/code&gt;, because stubbing keeps receivers with a &lt;code&gt;FrankListener&lt;/code&gt;.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;/p&gt;
 
@@ -9161,7 +9295,7 @@ Requires a resource to be configured. Example &lt;pre&gt;resources.yml&lt;/pre&g
     password: &amp;quot;&amp;quot;
     authalias: &amp;quot;${property.name.here}&amp;quot;
     properties:
-      automaticReconnect: &amp;quot;true&amp;quot;
+      automaticReconnect: &amp;quot;false&amp;quot;
       cleanSession: &amp;quot;false&amp;quot;&lt;/code&gt;&lt;/pre&gt;
 &lt;br&gt;
 The clientId is automatically determined from &lt;code&gt;transactionmanager.uid&lt;/code&gt;, but can optionally be overwritten. Be aware that the clientId must be unique
@@ -10229,11 +10363,6 @@ Works for H2 and Oracle. Could work for MS_SQL with a single identity column, wi
         <xs:documentation>If specified, the rowid of the processed row is put in the pipelinesession under the specified key (only applicable for &lt;code&gt;querytype=other&lt;/code&gt;). &lt;b&gt;Note:&lt;/b&gt; If multiple rows are processed a SqlException is thrown.</xs:documentation>
       </xs:annotation>
     </xs:attribute>
-    <xs:attribute name="sqlDialect" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>If set, the SQL dialect in which the queries are written and should be translated from to the actual SQL dialect</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
     <xs:attribute name="lockRows" type="frankBoolean">
       <xs:annotation>
         <xs:documentation>When set &lt;code&gt;true&lt;/code&gt;, exclusive row-level locks are obtained on all the rows identified by the select statement (e.g. by appending ' FOR UPDATE NOWAIT SKIP LOCKED' to the end of the query) Default: false</xs:documentation>
@@ -10248,16 +10377,6 @@ Works for H2 and Oracle. Could work for MS_SQL with a single identity column, wi
     <xs:attribute name="blobColumn" type="frankInt">
       <xs:annotation>
         <xs:documentation>Only for querytype 'updateBlob': column that contains the BLOB to be updated Default: 1</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="blobsCompressed" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>Controls whether blobdata is stored compressed in the database. Default: true</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
-    <xs:attribute name="blobSmartGet" type="frankBoolean">
-      <xs:annotation>
-        <xs:documentation>Controls automatically whether blobdata is stored compressed and/or serialized in the database Default: false</xs:documentation>
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="clobColumn" type="frankInt">
@@ -11911,7 +12030,33 @@ This field should be set.</xs:documentation>
     <xs:attribute ref="retention" />
     <xs:attribute ref="schemaOwner4Check" />
     <xs:attribute ref="storeFullMessage" />
-    <xs:attributeGroup ref="JdbcTableMessageBrowserCumulativeAttributeGroup" />
+    <xs:attributeGroup ref="JdbcTableMessageBrowserDeclaredAttributeGroup" />
+    <xs:attributeGroup ref="AbstractJdbcMessageBrowserDeclaredAttributeGroup" />
+    <xs:attribute name="name" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Name of the sender or the listener</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute ref="datasourceName" />
+    <xs:attribute name="authAlias" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Authentication alias used to authenticate when connecting to database</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="username" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>User name for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="password" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Password for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute ref="sqlDialect" />
+    <xs:attribute ref="blobSmartGet" />
+    <xs:attribute ref="active" />
+    <xs:anyAttribute namespace="##other" processContents="skip" />
   </xs:attributeGroup>
   <xs:complexType name="MongoDbSenderType">
     <xs:group ref="AbstractSenderWithParametersCumulativeChildGroup" />
@@ -12783,16 +12928,35 @@ Using any other value will be rejected.
     <xs:attribute ref="useNamedParams" />
     <xs:attribute ref="includeFieldDefinition" />
     <xs:attribute ref="trimSpaces" />
-    <xs:attribute name="sqlDialect" type="xs:string">
-      <xs:annotation>
-        <xs:documentation>If set, the SQL dialect in which the queries are written and should be translated from to the actual SQL dialect</xs:documentation>
-      </xs:annotation>
-    </xs:attribute>
     <xs:attribute ref="synchronous" />
     <xs:attribute ref="streamCharset" />
     <xs:attribute ref="prettyPrint" />
     <xs:attribute ref="outputFormat" />
-    <xs:attributeGroup ref="AbstractJdbcSenderCumulativeAttributeGroup" />
+    <xs:attributeGroup ref="AbstractJdbcSenderDeclaredAttributeGroup" />
+    <xs:attribute name="name" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Name of the sender or the listener</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute ref="datasourceName" />
+    <xs:attribute name="authAlias" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Authentication alias used to authenticate when connecting to database</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="username" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>User name for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute name="password" type="xs:string">
+      <xs:annotation>
+        <xs:documentation>Password for authentication when connecting to database, when none found from &lt;code&gt;authAlias&lt;/code&gt;</xs:documentation>
+      </xs:annotation>
+    </xs:attribute>
+    <xs:attribute ref="sqlDialect" />
+    <xs:attribute ref="active" />
+    <xs:anyAttribute namespace="##other" processContents="skip" />
   </xs:attributeGroup>
   <xs:complexType name="WebServiceSenderType">
     <xs:group ref="AbstractHttpSenderCumulativeChildGroup" />
@@ -13026,7 +13190,7 @@ http://apache.org/xml/features/validation/schema-full-checking
     <xs:attribute name="warn" type="frankBoolean">
       <xs:annotation>
         <xs:documentation>If set &lt;code&gt;true&lt;/code&gt;, send warnings to logging and console about syntax problems in the configured schema('s).
-Alternatively, warnings can be switched off using suppression properties SuppressKeys#XSD_VALIDATION_WARNINGS_SUPPRESS_KEY, SuppressKeys#XSD_VALIDATION_ERROR_SUPPRESS_KEY and SuppressKeys#XSD_VALIDATION_FATAL_ERROR_SUPPRESS_KEY Default: true</xs:documentation>
+Alternatively, warnings can be switched off using suppression properties SuppressKey#XSD_VALIDATION_WARNINGS, SuppressKey#XSD_VALIDATION_ERROR and SuppressKey#XSD_VALIDATION_FATAL_ERROR Default: true</xs:documentation>
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="ignoreUnknownNamespaces" type="frankBoolean">
@@ -13346,7 +13510,7 @@ This field controls how to read the input and does not determine the output. Def
     </xs:attribute>
     <xs:attribute name="blobsCompressed" type="frankBoolean">
       <xs:annotation>
-        <xs:documentation>Controls whether blobdata is stored compressed in the database. Default: true</xs:documentation>
+        <xs:documentation>Controls whether BLOB is considered stored compressed in the database Default: true</xs:documentation>
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="blobCharset" type="xs:string">
@@ -14480,7 +14644,7 @@ the StartTransfer WSDL (ESB service provided by Tibco).</xs:documentation>
       <xs:element name="GetFromSessionPipe">
         <xs:annotation>
           <xs:documentation>Gets the contents of the pipeLineSession by a key specified by
-&lt;code&gt;sessionKey&lt;/code&gt;.</xs:documentation>
+the &lt;code&gt;sessionKey&lt;/code&gt; attribute.</xs:documentation>
         </xs:annotation>
         <xs:complexType>
           <xs:complexContent>
@@ -16131,12 +16295,12 @@ This field controls how to iterate over the input and does not determine the pip
     </xs:attribute>
     <xs:attribute name="blobSmartGet" type="frankBoolean">
       <xs:annotation>
-        <xs:documentation>Controls automatically whether blobdata is stored compressed and/or serialized in the database Default: false</xs:documentation>
+        <xs:documentation>Controls automatically whether blobdata is stored compressed and/or serialized in the database. N.B. When set true, then the BLOB will be converted into a string Default: false</xs:documentation>
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="blobsCompressed" type="frankBoolean">
       <xs:annotation>
-        <xs:documentation>Controls whether blobdata is stored compressed in the database. Default: true</xs:documentation>
+        <xs:documentation>Controls whether BLOB is considered stored compressed in the database Default: true</xs:documentation>
       </xs:annotation>
     </xs:attribute>
   </xs:attributeGroup>
@@ -16727,10 +16891,21 @@ Be aware that memory consumption appears to increase with file size when this at
     </xs:attribute>
     <xs:attribute name="type">
       <xs:annotation>
-        <xs:documentation>&lt;ul&gt;&lt;li&gt;&lt;code&gt;string&lt;/code&gt;: Renders the contents.&lt;/li&gt;&lt;li&gt;&lt;code&gt;map&lt;/code&gt;: Converts a Map&amp;lt;String, String&amp;gt; object to an XML string (&amp;lt;items&amp;gt;&amp;lt;item name='...'&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;item name='...'&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;/items&amp;gt;).&lt;/li&gt;&lt;/ul&gt; Default: string</xs:documentation>
+        <xs:documentation>&lt;ul&gt;
+     &lt;li&gt;&lt;code&gt;string&lt;/code&gt;: Renders the contents as string.&lt;/li&gt;
+     &lt;li&gt;
+         &lt;code&gt;map&lt;/code&gt;: Converts a &lt;code&gt;Map&amp;lt;&amp;lt;&amp;gt;String, Object&amp;gt;&lt;/code&gt; to an XML string:
+         &lt;pre&gt;&lt;code&gt;&amp;lt;items&amp;gt;
+  &amp;lt;item name='...'&amp;gt;...&amp;lt;/item&amp;gt;
+  &amp;lt;item name='...'&amp;gt;...&amp;lt;/item&amp;gt;
+&amp;lt;/items&amp;gt;&lt;/code&gt;&lt;/pre&gt;.
+     &lt;/li&gt;
+ &lt;/ul&gt;
+ Starting with version 10.4 of the Frank!Framework, it is now easy to get any set of related keys with common prefix from the PipeLineSession as
+ a Map by specifying as session-key name everything before the '&lt;code&gt;.&lt;/code&gt;'. Default: string</xs:documentation>
       </xs:annotation>
       <xs:simpleType>
-        <xs:union memberTypes="ParameterTypeAttributeValuesType variableRef" />
+        <xs:union memberTypes="ValueTypeAttributeValuesType variableRef" />
       </xs:simpleType>
     </xs:attribute>
   </xs:attributeGroup>
@@ -17353,7 +17528,9 @@ default: None</xs:documentation>
   <xs:attributeGroup name="LadybugPipeDeclaredAttributeGroup">
     <xs:attribute name="writeToLog" type="frankBoolean">
       <xs:annotation>
-        <xs:documentation>whether or not to write results to the logfile (testtool4&amp;lt;instance.name&amp;gt;) Default: false</xs:documentation>
+        <xs:documentation>Whether to write results to the logfile.
+The results are logged at INFO level, so make sure the log level is set accordingly.
+You may change the loglevel via the FF! Console under `Logging &gt; Log Settings`. Default: false</xs:documentation>
       </xs:annotation>
     </xs:attribute>
     <xs:attribute name="checkRoles" type="frankBoolean">
@@ -20819,7 +20996,12 @@ When applied as a JDBC parameter, the method setCharacterStream() or setString()
           <xs:documentation>Used for StoredProcedure OUT parameters when the database type is a &lt;code&gt;CURSOR&lt;/code&gt; or java.sql.JDBCType#REF_CURSOR.
 See also org.frankframework.jdbc.StoredProcedureQuerySender.
 &lt;br/&gt;
-DEPRECATED: Type LIST can also be used in larva test to Convert a List to an xml-string (&amp;lt;items&amp;gt;&amp;lt;item&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;item&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;/items&amp;gt;)</xs:documentation>
+DEPRECATED: Type LIST can also be used in larva test to Convert a List to an xml-string (&lt;code&gt;&amp;lt;items&amp;gt;&amp;lt;item&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;item&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;/items&amp;gt;&lt;/code&gt;)</xs:documentation>
+        </xs:annotation>
+      </xs:enumeration>
+      <xs:enumeration value="MAP">
+        <xs:annotation>
+          <xs:documentation>Converts a &lt;code&gt;Map&amp;lt;String, Object&amp;gt;&lt;/code&gt; object to an xml-string (&lt;code&gt;&amp;lt;items&amp;gt;&amp;lt;item name='...'&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;item name='...'&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;/items&amp;gt;&lt;/code&gt;)</xs:documentation>
         </xs:annotation>
       </xs:enumeration>
       <xs:enumeration value="JSON">
@@ -20945,6 +21127,20 @@ If the derived value of the parameter was neither XML nor JSON format then a JSO
       <xs:enumeration value="HEADER" />
       <xs:enumeration value="AUTHROLE" />
       <xs:enumeration value="JWT" />
+      <xs:enumeration value="HMAC" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="HmacAlgorithmAttributeValuesType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="HmacSHA256" />
+      <xs:enumeration value="HmacSHA384" />
+      <xs:enumeration value="HmacSHA512" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="SignatureEncodingAttributeValuesType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="HEX" />
+      <xs:enumeration value="BASE64" />
     </xs:restriction>
   </xs:simpleType>
   <xs:simpleType name="HttpEntityTypeAttributeValuesType">
@@ -21131,13 +21327,6 @@ This mode reduces the session overhead. If JMS fails, the consumer may receive d
           <xs:documentation>Private</xs:documentation>
         </xs:annotation>
       </xs:enumeration>
-    </xs:restriction>
-  </xs:simpleType>
-  <xs:simpleType name="MessageFieldTypeAttributeValuesType">
-    <xs:restriction base="xs:string">
-      <xs:enumeration value="STRING" />
-      <xs:enumeration value="CLOB" />
-      <xs:enumeration value="BLOB" />
     </xs:restriction>
   </xs:simpleType>
   <xs:simpleType name="Samba2AuthTypeAttributeValuesType">
@@ -21897,6 +22086,20 @@ or when decompressing (&lt;code&gt;compress=&amp;quot;false&amp;quot;&lt;/code&g
       <xs:enumeration value="CDATA2TEXT" />
     </xs:restriction>
   </xs:simpleType>
+  <xs:simpleType name="ValueTypeAttributeValuesType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="STRING">
+        <xs:annotation>
+          <xs:documentation>Renders the contents as string</xs:documentation>
+        </xs:annotation>
+      </xs:enumeration>
+      <xs:enumeration value="MAP">
+        <xs:annotation>
+          <xs:documentation>Converts a &lt;code&gt;Map&amp;lt;String, Object&amp;gt;&lt;/code&gt; object to an xml-string (&lt;code&gt;&amp;lt;items&amp;gt;&amp;lt;item name='...'&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;item name='...'&amp;gt;...&amp;lt;/item&amp;gt;&amp;lt;/items&amp;gt;&lt;/code&gt;)</xs:documentation>
+        </xs:annotation>
+      </xs:enumeration>
+    </xs:restriction>
+  </xs:simpleType>
   <xs:simpleType name="AlgorithmAttributeValuesType">
     <xs:restriction base="xs:string">
       <xs:enumeration value="MD5" />
@@ -22211,6 +22414,12 @@ The JNDI-name of the connection factory to use to connect to a &lt;i&gt;topic&lt
 The corresponding connection factory should be configured not to support XA transactions.</xs:documentation>
     </xs:annotation>
   </xs:attribute>
+  <xs:attribute name="transacted" type="frankBoolean">
+    <xs:annotation>
+      <xs:documentation>Controls whether messages are send under transaction control.
+If set &lt;code&gt;true&lt;/code&gt;, messages are committed or rolled back under control of an XA-transaction. Default: false</xs:documentation>
+    </xs:annotation>
+  </xs:attribute>
   <xs:attribute name="correlationIdToHex" type="frankBoolean">
     <xs:annotation>
       <xs:documentation>Transform the value of the correlationid to a hexadecimal value if it starts with id: (preserving the id: part).
@@ -22283,6 +22492,21 @@ Useful when sending messages to MQ which expects this value to be in hexadecimal
     </xs:annotation>
   </xs:attribute>
   <xs:attribute name="jndiProperties" type="xs:string" />
+  <xs:attribute name="datasourceName" type="xs:string">
+    <xs:annotation>
+      <xs:documentation>JNDI name of datasource to be used, can be configured via jmsRealm, too Default: &lt;code&gt;jdbc.datasource.default&lt;/code&gt;</xs:documentation>
+    </xs:annotation>
+  </xs:attribute>
+  <xs:attribute name="sqlDialect" type="xs:string">
+    <xs:annotation>
+      <xs:documentation>If set, the SQL dialect in which the queries are written and should be translated from to the actual SQL dialect</xs:documentation>
+    </xs:annotation>
+  </xs:attribute>
+  <xs:attribute name="blobSmartGet" type="frankBoolean">
+    <xs:annotation>
+      <xs:documentation>Controls automatically whether blobdata is stored compressed and/or serialized in the database. N.B. When set true, then the BLOB will be converted into a string Default: false</xs:documentation>
+    </xs:annotation>
+  </xs:attribute>
   <xs:attribute name="peekUntransacted" type="frankBoolean">
     <xs:annotation>
       <xs:documentation>when true, then PollingListener container will execute getRawMessage() only when hasRawMessageAvailable() has returned true. This avoids rolling back a lot of XA transactions, that appears to be problematic on MS SQL Server Default: true</xs:documentation>
@@ -22301,16 +22525,6 @@ then in the session there will be a variable &lt;code&gt;ADDITIONAL_QUERY_FIELDS
     </xs:annotation>
   </xs:attribute>
   <xs:attribute name="trace" type="frankBoolean" />
-  <xs:attribute name="datasourceName" type="xs:string">
-    <xs:annotation>
-      <xs:documentation>JNDI name of datasource to be used, can be configured via jmsRealm, too Default: &lt;code&gt;jdbc.datasource.default&lt;/code&gt;</xs:documentation>
-    </xs:annotation>
-  </xs:attribute>
-  <xs:attribute name="connectionsArePooled" type="frankBoolean">
-    <xs:annotation>
-      <xs:documentation>informs the sender that the obtained connection is from a pool (and thus connections are reused and never closed) Default: true</xs:documentation>
-    </xs:annotation>
-  </xs:attribute>
   <xs:attribute name="tableAlias" type="xs:string">
     <xs:annotation>
       <xs:documentation>Alias of the table, that can be used in selectCondition Default: t</xs:documentation>
@@ -22744,7 +22958,7 @@ http://apache.org/xml/features/validation/schema-full-checking
   <xs:attribute name="warn" type="frankBoolean">
     <xs:annotation>
       <xs:documentation>If set &lt;code&gt;true&lt;/code&gt;, send warnings to logging and console about syntax problems in the configured schema('s).
-Alternatively, warnings can be switched off using suppression properties SuppressKeys#XSD_VALIDATION_WARNINGS_SUPPRESS_KEY, SuppressKeys#XSD_VALIDATION_ERROR_SUPPRESS_KEY and SuppressKeys#XSD_VALIDATION_FATAL_ERROR_SUPPRESS_KEY Default: true</xs:documentation>
+Alternatively, warnings can be switched off using suppression properties SuppressKey#XSD_VALIDATION_WARNINGS, SuppressKey#XSD_VALIDATION_ERROR and SuppressKey#XSD_VALIDATION_FATAL_ERROR Default: true</xs:documentation>
     </xs:annotation>
   </xs:attribute>
   <xs:attribute name="ignoreCaching" type="frankBoolean">
